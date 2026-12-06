@@ -14,11 +14,14 @@ All random draws use fixed seeds, so the output is identical on every run with t
 """
 import argparse
 import json
+import os
+import warnings
 
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 from scipy.stats import chi2, kruskal, mannwhitneyu, norm, rankdata, spearmanr
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score, roc_curve
 from sklearn.model_selection import StratifiedKFold
@@ -30,6 +33,13 @@ CANDIDATES = ["PUM1", "PSMB2", "TRIM27", "FBXW2", "EIF2B1"]
 MR_GENES = {"ASXL1", "BCOR", "EZH2", "RUNX1", "SF3B1", "SRSF2", "STAG2", "U2AF1", "ZRSR2"}   # myelodysplasia-related (ICC)
 N_BOOT = 2000                  # bootstrap resamples
 N_REPEATS = 20                 # repetitions of the 5-fold cross-validation of the cut-off
+
+SYNTHETIC_NOTE = """NOTE: SYNTHETIC DATA. These results come from invented data and do not reproduce the article.
+The patient data cannot be shared, because they are protected by the Brazilian General Data Protection Law (LGPD)
+and by the terms of the ethics approval. The synthetic data have the same columns as the study data. They are
+provided only to show how the analysis works and to let anyone run the code end to end. To obtain real results,
+run the code on your own data with the columns described in data/README.md.
+"""
 
 
 # ------------------------------------------------------------------ basic statistics
@@ -90,8 +100,12 @@ def delong(y, s1, s2):
 
 
 def _fit_auc(X, y):
-    """Apparent AUC of an unpenalized logistic regression."""
-    m = LogisticRegression(penalty=None, solver="newton-cholesky", max_iter=200).fit(X, y)
+    """Apparent AUC of an unpenalized logistic regression (C = infinity means no penalty).
+    When a bootstrap resample is nearly separable, the Newton-Cholesky solver switches to lbfgs by itself and says so;
+    that notice does not change the result and is silenced."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        m = LogisticRegression(C=np.inf, solver="newton-cholesky", max_iter=200).fit(X, y)
     return roc_auc_score(y, m.predict_proba(X)[:, 1])
 
 
@@ -322,10 +336,14 @@ def main():
     ap.add_argument("--out", default="results")
     a = ap.parse_args()
     d, _ = load(a)
+    synthetic = os.path.basename(os.path.dirname(os.path.abspath(a.samples))) == "synthetic"
     R = dict(q1=question1(d), q2=question2(d), q3=question3(d))
     assoc = reference_gene_association(d, a.counts)
     assoc.to_csv(f"{a.out}/reference_gene_association.csv", index=False)
     text = report(R) + "\n\nREFERENCE-GENE CHECK (q < 0.05):\n" + assoc[assoc.q < 0.05].to_string(index=False)
+    if synthetic:
+        text = SYNTHETIC_NOTE + "\n" + text
+        R["note"] = " ".join(SYNTHETIC_NOTE.split())
     print(text)
     open(f"{a.out}/results.txt", "w").write(text + "\n")
     json.dump(R, open(f"{a.out}/results.json", "w"), indent=1, default=float)

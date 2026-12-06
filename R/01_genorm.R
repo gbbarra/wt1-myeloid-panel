@@ -15,19 +15,18 @@ x <- as.matrix(ct[, CANDIDATES]); rownames(x) <- ct$sample_id
 x <- x[rowSums(x == 0) == 0, , drop = FALSE]
 cat("Samples analysed (no zero count in any candidate):", nrow(x), "\n\n")
 
-# 1. geNorm as implemented in public packages, when installed (ctrlGene from the CRAN archive; NormqPCR from Bioconductor)
-if (requireNamespace("ctrlGene", quietly = TRUE)) {
-  cat("ctrlGene", as.character(packageVersion("ctrlGene")), "\n")
-  print(ctrlGene::geNorm(x, ctVal = FALSE))
-  print(ctrlGene::pairwiseV(x, ctVal = FALSE))
-} else cat("ctrlGene not installed: skipped\n")
-if (requireNamespace("NormqPCR", quietly = TRUE)) {
-  suppressMessages(library(NormqPCR))
-  cat("\nNormqPCR", as.character(packageVersion("NormqPCR")), "\n")
-  print(selectHKs(x, method = "geNorm", Symbols = colnames(x), minNrHK = 2, log = FALSE)[c("ranking", "variation", "meanM")])
-} else cat("NormqPCR not installed: skipped\n")
+# 1. geNorm with the packages used in the article (ctrlGene 1.0.1 from the CRAN archive; NormqPCR from Bioconductor).
+#    Both are required. Install them with: Rscript R/00_install_packages.R
+for (p in c("ctrlGene", "NormqPCR")) if (!requireNamespace(p, quietly = TRUE))
+  stop(sprintf("package %s is required, as in the article. Install it with: Rscript R/00_install_packages.R", p), call. = FALSE)
+cat("ctrlGene", as.character(packageVersion("ctrlGene")), "\n")
+print(ctrlGene::geNorm(x, ctVal = FALSE))
+print(ctrlGene::pairwiseV(x, ctVal = FALSE))
+suppressMessages(library(NormqPCR))
+cat("\nNormqPCR", as.character(packageVersion("NormqPCR")), "\n")
+print(selectHKs(x, method = "geNorm", Symbols = colnames(x), minNrHK = 2, log = FALSE)[c("ranking", "variation", "meanM")])
 
-# 2. The same M values from the original formula, with no package: the M of a gene is the mean, over the other genes,
+# 2. Check: the same M values from the original formula, with no package: the M of a gene is the mean, over the other genes,
 #    of the standard deviation of the log2 ratio between them. The least stable gene is removed at each step.
 m_values <- function(m) sapply(colnames(m), function(j)
   mean(sapply(setdiff(colnames(m), j), function(k) sd(log2(m[, j] / m[, k])))))
