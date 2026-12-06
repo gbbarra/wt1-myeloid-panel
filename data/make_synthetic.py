@@ -51,6 +51,12 @@ C = pd.DataFrame(C)[["sample_id", "WT1", "BAALC", "MECOM", "MYC", "SMC1A", "PUM1
 genes = ["ASXL1", "TET2", "DNMT3A", "RUNX1", "SRSF2", "TP53", "IDH2", "JAK2", "SF3B1", "U2AF1"]
 rows = [dict(sample_id=s, gene=rng.choice(genes), vaf=round(float(rng.uniform(0.05, 0.9)), 3))
         for s, k in zip(ids, S.n_tier12) for _ in range(k)]
+# blast count on the same specimen type as the panel, and flow cytometry conclusion (drawn last, so the other columns
+# keep the values of the first release)
+same = np.where(np.isnan(blast), np.nan, (rng.random(n) < 0.75).astype(float))
+flow_aml = np.where(S.flow_done == 1, (rng.random(n) < np.where(aml == 1, 0.35, 0.03)).astype(float), np.nan)
+S.insert(S.columns.get_loc("blast_pct") + 1, "blast_same_specimen", pd.array(same, dtype="Int64"))
+S.insert(S.columns.get_loc("flow_done") + 1, "flow_suggests_aml", pd.array(flow_aml, dtype="Int64"))
 S.to_csv(f"{out}/samples.csv", index=False)
 C.to_csv(f"{out}/counts.csv", index=False)
 pd.DataFrame(rows, columns=["sample_id", "gene", "vaf"]).to_csv(f"{out}/variants.csv", index=False)

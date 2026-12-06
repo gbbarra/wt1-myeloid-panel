@@ -143,6 +143,9 @@ def load(args):
     d["has_blast"] = d.blast_pct.notna()
     d["bl"] = (d.blast_pct >= 20).astype(int)                                   # reference 2: blast count >= 20%
     d["no_lesion"] = d.aml_defining_lesion == 0
+    # optional columns (older input files may lack them)
+    d["same_spec"] = (d.blast_same_specimen == 1) if "blast_same_specimen" in d else d.has_blast
+    d["flow_aml"] = (d.flow_suggests_aml == 1) if "flow_suggests_aml" in d else False
     g = V.groupby("sample_id")
     d["any_t12"] = (d.n_tier12 > 0).astype(int)
     d["max_vaf"] = g.vaf.max().reindex(d.index).fillna(0)
@@ -211,9 +214,16 @@ def question2(d, target="WT1"):
         for spec in sorted(d.specimen.unique()):
             ms = m & (d.specimen == spec); out[f"{ref}_{spec}"] = accuracy(d[ref][ms], w[ms], cut)
     out["heldout_req"] = heldout_cut(d.req.values, w.values, nl.values)
+    if "blast_same_specimen" in d:                                              # blast count on the same specimen type as the panel
+        out["bl_same_specimen"] = accuracy(d.bl[nl & hb & d.same_spec], w[nl & hb & d.same_spec], cut)
     above = w >= cut
     out["missed_req_blasts"] = sorted(d.blast_pct[nl & (d.req == 1) & ~above].dropna().round(1).tolist())
     out["missed_bl_blasts"] = sorted(d.blast_pct[nl & hb & (d.bl == 1) & ~above].tolist())
+    # AML requisitions without a lesion corroborated on record by a blast count >= 20% or by flow cytometry suggestive of AML
+    m = nl & (d.req == 1); corr = (d.bl == 1) | d.flow_aml
+    out["corroboration"] = dict(n=int(m.sum()), corroborated=int((m & corr).sum()), by_blasts=int((m & (d.bl == 1)).sum()),
+                                by_flow_only=int((m & d.flow_aml & (d.bl == 0)).sum()), missed=int((m & ~above).sum()),
+                                missed_corroborated=int((m & ~above & corr).sum()))
     m = nl & (d.req == 1) & (d.blast_pct < 20)
     out["req_aml_under20_above"] = [int(above[m].sum()), int(m.sum())]
     out["non_aml_above_pct"] = float(above[nl & (d.req == 0)].mean())
@@ -286,6 +296,10 @@ def report(R):
     L.append(f"  missed AML: requisition, blasts {q2['missed_req_blasts']}; blast reference {q2['missed_bl_blasts']}")
     L.append(f"  AML requisitions <20% blasts above the cut-off {q2['req_aml_under20_above']}; non-AML above {100*q2['non_aml_above_pct']:.0f}%; "
              "above by blast band " + ", ".join(f"{k}% {100*v:.0f}%" for k, v in q2["bands_above"].items()))
+    c = q2["corroboration"]
+    L.append(f"  AML requisitions without a lesion corroborated on record {c['corroborated']}/{c['n']} "
+             f"(blasts >= 20% {c['by_blasts']}, flow cytometry only {c['by_flow_only']}); "
+             f"missed below the cut-off {c['missed']}, of which corroborated {c['missed_corroborated']}")
     for k, v in q2["sensitivity"].items():
         L.append(f"  sensitivity {k}:\n      req {fmt_acc(v['req'])}" + (f"\n      bl  {fmt_acc(v['bl'])}" if v["bl"] else ""))
     L.append("  AUC by sequencer: " + ", ".join(f"{k} {v:.3f}" for k, v in q2["auc_by_sequencer"].items()))

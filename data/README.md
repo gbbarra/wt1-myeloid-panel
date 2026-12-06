@@ -15,8 +15,10 @@ patients, and their results do not reproduce the article.
 | sex, age | Sex and age in years |
 | requisition_group | `AML`, `MDS`, `MPN`, `CMML` or `Unspecified` (myeloid neoplasm without subtype) |
 | aml_requisition | 1 if the requisition named AML (reference standard 1), else 0 |
-| blast_pct | Blast percentage of a separate request on the same specimen type, made up to 2 weeks before the panel; empty if none |
+| blast_pct | Blast percentage of a separate request collected up to 15 days before or after the panel, from the myelogram or flow cytometry when available and otherwise from the blood smear review, on either specimen type; empty if none |
+| blast_same_specimen | 1 if the blast count was on the same specimen type as the panel, 0 if not; empty if no count |
 | flow_done | 1 if flow cytometry was on record, else 0 |
+| flow_suggests_aml | 1 if the written conclusion of the flow cytometry suggested AML, 0 if not; empty if no flow cytometry |
 | karyotype_n_abnormalities | Number of cytogenetic abnormalities |
 | treated_mds_mpn | 1 if the sample was taken during treatment of MDS or MPN, else 0 |
 | aml_defining_lesion | 1 if the panel found an AML-defining lesion (*NPM1*, in-frame bZIP *CEBPA*, a recurrent fusion or biallelic *TP53*), else 0 |
